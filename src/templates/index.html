@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Candidate Data Transformer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #0f1117;
+            color: #e1e4e8;
+            padding: 20px;
+        }
+        h1 {
+            text-align: center;
+            color: #58a6ff;
+            margin-bottom: 8px;
+            font-size: 1.6rem;
+        }
+        .subtitle {
+            text-align: center;
+            color: #8b949e;
+            margin-bottom: 24px;
+            font-size: 0.9rem;
+        }
+        .controls {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            margin-bottom: 16px;
+            padding: 16px;
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+        }
+        .control-group { flex: 1; min-width: 200px; }
+        .control-group label {
+            display: block;
+            font-size: 0.8rem;
+            color: #8b949e;
+            margin-bottom: 4px;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            background: #0d1117;
+            color: #e1e4e8;
+            font-size: 0.9rem;
+        }
+        button {
+            padding: 8px 24px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+        .btn-primary {
+            background: #238636;
+            color: #fff;
+        }
+        .btn-primary:hover { background: #2ea043; }
+        .btn-primary:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
+        .stats {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .stat-card {
+            flex: 1;
+            min-width: 120px;
+            padding: 12px 16px;
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-card .value {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: #58a6ff;
+        }
+        .stat-card .label {
+            font-size: 0.75rem;
+            color: #8b949e;
+            margin-top: 2px;
+        }
+        .panels {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .panel {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .panel-header {
+            padding: 10px 16px;
+            background: #21262d;
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: #58a6ff;
+            border-bottom: 1px solid #30363d;
+        }
+        .panel-body {
+            padding: 12px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        pre {
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 0.78rem;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-break: break-word;
+            color: #c9d1d9;
+        }
+        .config-editor {
+            margin-bottom: 16px;
+        }
+        .config-editor textarea {
+            width: 100%;
+            height: 120px;
+            padding: 12px;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            background: #0d1117;
+            color: #e1e4e8;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 0.8rem;
+            resize: vertical;
+        }
+        .config-label {
+            font-size: 0.8rem;
+            color: #8b949e;
+            margin-bottom: 4px;
+        }
+        .status {
+            text-align: center;
+            padding: 40px;
+            color: #8b949e;
+            font-style: italic;
+        }
+        @media (max-width: 768px) {
+            .panels { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <h1>🔄 Candidate Data Transformer</h1>
+    <p class="subtitle">Multi-source ingestion → normalization → merge → configurable JSON output</p>
+
+    <div class="controls">
+        <div class="control-group">
+            <label>CSV Path</label>
+            <input type="text" id="csvPath" value="data/input/recruiter.csv">
+        </div>
+        <div class="control-group">
+            <label>Resume Directory</label>
+            <input type="text" id="resumeDir" value="data/input/resumes">
+        </div>
+        <div>
+            <button class="btn-primary" id="runBtn" onclick="runPipeline()">
+                ▶ Run Pipeline
+            </button>
+        </div>
+    </div>
+
+    <div class="config-editor">
+        <div class="config-label">Runtime Projection Config (editable JSON)</div>
+        <textarea id="configEditor">{
+  "fields": [
+    {"path": "full_name", "type": "string", "required": true},
+    {"path": "primary_email", "from": "emails[0]", "type": "string", "required": true},
+    {"path": "phone", "from": "phones[0]", "type": "string", "normalize": "E164"},
+    {"path": "skills", "from": "skills[].name", "type": "string[]", "normalize": "canonical"},
+    {"path": "location_country", "from": "location.country", "type": "string"},
+    {"path": "headline", "type": "string"}
+  ],
+  "include_confidence": true,
+  "on_missing": "null"
+}</textarea>
+    </div>
+
+    <div class="stats" id="stats" style="display:none;">
+        <div class="stat-card">
+            <div class="value" id="statSources">0</div>
+            <div class="label">Sources Found</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="statRaw">0</div>
+            <div class="label">Raw Records</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="statMerged">0</div>
+            <div class="label">Merged Profiles</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="statErrors">0</div>
+            <div class="label">Validation Errors</div>
+        </div>
+    </div>
+
+    <div class="panels">
+        <div class="panel">
+            <div class="panel-header">Canonical Profiles (Full Schema)</div>
+            <div class="panel-body">
+                <pre id="canonicalOutput"><div class="status">Run the pipeline to see canonical output</div></pre>
+            </div>
+        </div>
+        <div class="panel">
+            <div class="panel-header">Projected Profiles (Config-Driven)</div>
+            <div class="panel-body">
+                <pre id="projectedOutput"><div class="status">Run the pipeline to see projected output</div></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function runPipeline() {
+            const btn = document.getElementById('runBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ Running...';
+
+            let config;
+            try {
+                config = JSON.parse(document.getElementById('configEditor').value);
+            } catch (e) {
+                alert('Invalid JSON in config editor: ' + e.message);
+                btn.disabled = false;
+                btn.textContent = '▶ Run Pipeline';
+                return;
+            }
+
+            try {
+                const resp = await fetch('/api/run', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        csv_path: document.getElementById('csvPath').value,
+                        resume_dir: document.getElementById('resumeDir').value,
+                        config: config,
+                    }),
+                });
+
+                const data = await resp.json();
+
+                if (data.success) {
+                    document.getElementById('stats').style.display = 'flex';
+                    document.getElementById('statSources').textContent = data.stats.sources_found;
+                    document.getElementById('statRaw').textContent = data.stats.raw_records;
+                    document.getElementById('statMerged').textContent = data.stats.merged_profiles;
+                    document.getElementById('statErrors').textContent = data.stats.validation_errors;
+
+                    document.getElementById('canonicalOutput').textContent =
+                        JSON.stringify(data.canonical, null, 2);
+                    document.getElementById('projectedOutput').textContent =
+                        JSON.stringify(data.projected, null, 2);
+                } else {
+                    alert('Pipeline error: ' + data.error);
+                }
+            } catch (e) {
+                alert('Request failed: ' + e.message);
+            }
+
+            btn.disabled = false;
+            btn.textContent = '▶ Run Pipeline';
+        }
+    </script>
+</body>
+</html>
